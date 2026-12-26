@@ -15,6 +15,7 @@
 - **DXF: an oblique dimension opens in AutoCAD** - the oblique angle (52) is no longer written: AutoCAD refuses the file with it, and its own has none (#1831).
 - **DWG: the DIMSTYLE control object keeps its extra pointers** - from R2000 on it can name some of the dimension styles a second time after its entries. They were skipped on reading and written as none; they are in `HeaderVariables::dimstyle_control_pointers` (#1892).
 - **Civil 3D styles: the display components of each view direction** - `display_components_in(ViewDirection)` gives those a style draws with in plan, model, profile or section. `view_texts` reads the title and the axes of a profile view style and of a section view style.
+- **Civil 3D: the boundary of a catchment and the style of a mass haul view are read** - `catchment_boundary` gives the closed ring its record opens with; `profile_view_axes` and `view_texts` read a mass haul view style as well, and `mass_haul_middle_axis` its axis at volume 0.
 - **DWG: an online map captured as a picture is read** - a `GEOMAPIMAGE` is a `RasterImage` with its pixels, corners and copyright lines (`ImageStoredClass::online_map`), and is written back. A map moved since takes its corners along. A DXF still leaves it out.
 - **DWG: an image of its own class keeps it in an older version** - the class list written for R2010 and older left the class out, so the image became an empty `IMAGE`.
 - **Solid history: the node of a face's material is decoded** - `ACSH_SUBENT_MATERIAL_CLASS` (`SolidHistoryOperation::SubentMaterial`) is read and written.

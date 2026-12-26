@@ -18,12 +18,15 @@
 //! hard), and the application's captures hold entity stages with the
 //! label gone and the entity's references standing.
 //!
-//! Everything else — the class body's bits and any record this corpus
-//! has not staged — is unmapped: [`Catchment`] carries the three
+//! The class body opens with the catchment's boundary ([`boundary`]).
+//!
+//! Everything else — the rest of the body's bits and any record this
+//! corpus has not staged — is unmapped: [`Catchment`] carries the three
 //! proven fields, and the reader refuses a record whose texts or
 //! reference slots do not read as the captured form.
 
-use crate::types::Handle;
+use super::bits::Bits;
+use crate::types::{Handle, Vector3};
 
 /// What a catchment record maps, by the fields the captures confirm.
 #[derive(Debug, Clone, PartialEq)]
@@ -57,4 +60,29 @@ pub fn catchment(strings: &[String], refs: &[(u64, u8)]) -> Option<Catchment> {
         group: at(2),
         style: at(4),
     })
+}
+
+/// The boundary of a catchment, closed on its first point:
+///
+/// ```text
+/// BL 80, 0, 80, 80, 0, BL, BL, 2 bits, BL 0, 128 bits,
+/// BL 1, 1, 1, 0, 0, BL n, n x 3BD
+/// ```
+// ponytail: one form is known, a catchment of one ring; the long before a
+// second one gets its name with a drawing that has it. The runoff
+// coefficient and the flow path come after and are not read.
+pub(super) fn boundary(data: &[u8], start: usize, end: usize) -> Option<Vec<Vector3>> {
+    let mut bits = Bits::new(data, start, end);
+    let expect = |bits: &mut Bits<'_>, words: &[i32]| words.iter().all(|w| bits.bit_long() == Some(*w)).then_some(());
+    expect(&mut bits, &[80, 0, 80, 80, 0])?;
+    bits.bit_long()?;
+    bits.bit_long()?;
+    bits.skip(2)?;
+    expect(&mut bits, &[0])?;
+    bits.skip(128)?;
+    expect(&mut bits, &[1, 1, 1, 0, 0])?;
+    let n = usize::try_from(bits.bit_long()?).ok().filter(|n| *n >= 4 && n * 6 <= bits.remaining())?;
+    let mut real = || bits.bit_double().filter(|v| v.is_finite());
+    let points = (0..n).map(|_| Some(Vector3::new(real()?, real()?, real()?))).collect::<Option<Vec<_>>>()?;
+    (points.first() == points.last()).then_some(points)
 }

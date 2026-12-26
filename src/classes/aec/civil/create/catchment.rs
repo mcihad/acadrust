@@ -242,6 +242,10 @@ mod tests {
         let (data, start, end) = a.main_stream().unwrap();
         assert_eq!(bits_of(data, start, end), CATCHMENT_BODY);
         assert_eq!(a.typed_handles(), vec![(0, 4), (group.value(), 5), (surface.value(), 4), (0, 5), (0, 4)]);
+        // Its boundary: a square of 100 closed on its first point.
+        let (x, y) = (495_711.155, 574_734.621);
+        let square = [(x, y), (x + 100.0, y), (x + 100.0, y + 100.0), (x, y + 100.0), (x, y)];
+        assert_eq!(a.catchment_boundary().unwrap(), square.map(|(x, y)| p(x, y, 0.0)));
         // The group record.
         let g = object(&back, group).unwrap();
         assert_eq!(g.decode().strings, vec!["ECAP group 1".to_string(), String::new()]);

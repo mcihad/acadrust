@@ -1216,6 +1216,16 @@ impl ToolsetEntity {
         catchments::catchment(&decoded.strings, &self.typed_handles())
     }
 
+    /// The boundary of a catchment (`AECC_CATCHMENT`), its first point again
+    /// at the end.
+    pub fn catchment_boundary(&self) -> Option<Vec<crate::types::Vector3>> {
+        if self.dxf_name != "AECC_CATCHMENT" {
+            return None;
+        }
+        let (data, start, end) = self.main_stream()?;
+        catchments::boundary(data, start, end)
+    }
+
     /// A pipe network label — a pipe plan label (`AECC_PIPE_LABEL`), a
     /// structure plan label (`AECC_STRUCTURE_LABEL`), a pipe profile
     /// label (`AECC_PIPE_PROFILE_LABEL`), a structure profile label
@@ -3332,25 +3342,35 @@ impl ToolsetObject {
     }
 
     /// Axis intervals, tick sizes and text heights of a Civil 3D profile
-    /// view or section view style.
+    /// view, section view or mass haul view style.
     pub fn profile_view_axes(&self) -> Option<ViewAxes> {
-        if !matches!(self.dxf_name.as_str(), "AECC_PROFILE_VIEW_STYLE" | "AECC_SECTION_VIEW_STYLE") {
+        if !matches!(self.dxf_name.as_str(), "AECC_PROFILE_VIEW_STYLE" | "AECC_SECTION_VIEW_STYLE" | "AECC_MASS_HAUL_VIEW_STYLE") {
             return None;
         }
         let (data, start, end) = self.main_stream()?;
         style::view_axes(data, start, end)
     }
 
-    /// The title and the axes (left, right, top, bottom) of a profile view
-    /// or section view style; text styles as handles.
+    /// The title and the axes (left, right, top, bottom) of a profile view,
+    /// section view or mass haul view style; text styles as handles.
     pub fn view_texts(&self) -> Option<(ProfileViewTitle, [ProfileViewAxisStyle; 4])> {
         let section = match self.dxf_name.as_str() {
-            "AECC_PROFILE_VIEW_STYLE" => false,
+            "AECC_PROFILE_VIEW_STYLE" | "AECC_MASS_HAUL_VIEW_STYLE" => false,
             "AECC_SECTION_VIEW_STYLE" => true,
             _ => return None,
         };
         let (data, start, end) = self.main_stream()?;
         style::view_texts(data, start, end, &self.decode().handles, section)
+    }
+
+    /// The axis a mass haul view style (`AECC_MASS_HAUL_VIEW_STYLE`) draws at
+    /// volume 0, between its top and its bottom one.
+    pub fn mass_haul_middle_axis(&self) -> Option<ProfileViewAxisStyle> {
+        if self.dxf_name != "AECC_MASS_HAUL_VIEW_STYLE" {
+            return None;
+        }
+        let (data, start, end) = self.main_stream()?;
+        style::middle_axis(data, start, end, &self.decode().handles)
     }
 
     /// The settings of a profile view style: the graph's title,
