@@ -390,7 +390,7 @@ impl DxfReader {
         renumber_proxy_classes(&mut document, &file_classes);
         add_referenced_missing_layers(&mut document);
         document.resolve_references();
-        resolve_appid_xrefs(&mut document);
+        resolve_table_xrefs(&mut document);
         // Must follow `resolve_references`: handle-less legacy table records
         // (R12 STYLE entries) only receive their handles there, so running this
         // earlier would resolve every reference to a null handle.
@@ -758,22 +758,39 @@ impl DxfReader {
     }
 }
 
-/// DXF carries no APPID block pointer. Look it up after reading BLOCKS
-/// and repairing handles. A prefix alone cannot establish a dependency.
-fn resolve_appid_xrefs(document: &mut CadDocument) {
-    for app in document.app_ids.iter_mut().filter(|app| app.xref_dependent) {
-        let Some((prefix, suffix)) = app.name.rsplit_once('|') else {
-            continue;
+/// DXF stores a dependency flag and a qualified name, but no block pointer.
+/// Look up the host's alias after reading BLOCKS and repairing handles.
+fn resolve_table_xrefs(document: &mut CadDocument) {
+    let blocks = &document.block_records;
+    let resolve = |name: &str| {
+        // For a nested reference the complete prefix must name a block.
+        let Some((prefix, suffix)) = name.rsplit_once('|') else {
+            return Handle::NULL;
         };
         if prefix.is_empty() || suffix.is_empty() {
-            continue;
+            return Handle::NULL;
         }
-        // A nested name must match the full block name, not just its root.
-        if let Some(block) = document.block_records.get(prefix) {
-            if block.flags.is_xref || block.flags.is_xref_overlay {
-                app.xref_block_record_handle = block.handle;
-            }
-        }
+        blocks
+            .get(prefix)
+            .filter(|b| b.flags.is_xref || b.flags.is_xref_overlay)
+            .map_or(Handle::NULL, |b| b.handle)
+    };
+
+    for layer in document
+        .layers
+        .iter_mut()
+        .filter(|l| l.flags.xref_dependent)
+    {
+        layer.xref_block_record_handle = resolve(&layer.name);
+    }
+    for line in document.line_types.iter_mut().filter(|l| l.xref_dependent) {
+        line.xref_block_record_handle = resolve(&line.name);
+    }
+    for style in document.text_styles.iter_mut().filter(|s| s.xref_dependent) {
+        style.xref_block_record_handle = resolve(&style.name);
+    }
+    for app in document.app_ids.iter_mut().filter(|app| app.xref_dependent) {
+        app.xref_block_record_handle = resolve(&app.name);
     }
 }
 
