@@ -512,10 +512,13 @@ pub(super) mod view_key {
     pub const GRID_LINES: [[u32; 3]; 2] = [[0x0301_6509, 0x0301_6508, 0x0301_6501], [0x0301_650B, 0x0301_650A, 0x0301_6503]];
     /// The axes' tick switches: left, right, top (none), bottom.
     pub const SHOW: [Option<u32>; 4] = [Some(0x0301_6507), Some(0x0301_650C), None, Some(0x0301_6506)];
-    /// An axis setting: `ty` the key type, `axis` 1 to 4, `item` the
-    /// setting.
+    /// The axis at volume 0 of a mass haul view.
+    pub const MIDDLE: u32 = 5;
+    /// An axis setting: `ty` the key type, `axis` 1 to 4 or [`MIDDLE`],
+    /// `item` the setting.
     pub const fn axis(ty: u32, axis: u32, item: u32) -> u32 {
-        ty << 24 | 0x01_6000 | axis << 8 | item
+        let group = if axis == MIDDLE { 0x02_1100 } else { 0x01_6000 | axis << 8 };
+        ty << 24 | group | item
     }
     /// Axis title items: text, style, location, offset, height, rotation.
     pub const TITLE: [u32; 6] = [0x02, 0x01, 0x03, 0x04, 0x07, 0x13];
@@ -531,11 +534,11 @@ pub(super) fn view_style_settings(data: &[u8], start: usize, end: usize, refs: &
     with_settings(&layout, refs, view_settings_from)
 }
 
-/// The title and the four axes (left, right, top, bottom) of a view style, a
-/// profile's or a section's, from its settings: `get` a key's value,
+/// The title and `axes` (1 left, 2 right, 3 top, 4 bottom, `MIDDLE`) of a
+/// view style, a profile's or a section's, from its settings: `get` a key's value,
 /// `reference` the record a reference key points to. A section view style
 /// has no switches for the ticks and no geometry points.
-fn graph_texts(get: &dyn Fn(u32) -> Option<KeyValue>, reference: &dyn Fn(u32) -> Option<u64>, section: bool) -> Option<(ProfileViewTitle, [ProfileViewAxisStyle; 4])> {
+fn graph_texts<const N: usize>(get: &dyn Fn(u32) -> Option<KeyValue>, reference: &dyn Fn(u32) -> Option<u64>, section: bool, axes: [u32; N]) -> Option<(ProfileViewTitle, [ProfileViewAxisStyle; N])> {
     use view_key::*;
     let double = |key: u32| match get(key)? {
         KeyValue::Double(v) => Some(v),
@@ -573,7 +576,7 @@ fn graph_texts(get: &dyn Fn(u32) -> Option<KeyValue>, reference: &dyn Fn(u32) ->
     let side = |g: u32| -> Option<ProfileViewAxisStyle> {
         let at = |ty: u32, i: usize| axis(ty, g, TITLE[i]);
         Some(ProfileViewAxisStyle {
-            show_ticks_and_labels: match SHOW[g as usize - 1] {
+            show_ticks_and_labels: match SHOW.get(g as usize - 1).copied().flatten() {
                 Some(k) if !section => flag(k)?,
                 _ => true,
             },
@@ -600,7 +603,8 @@ fn graph_texts(get: &dyn Fn(u32) -> Option<KeyValue>, reference: &dyn Fn(u32) ->
         border: flag(TITLE_BORDER)?,
         border_gap: double(TITLE_BORDER_GAP)?,
     };
-    Some((title, [side(1)?, side(2)?, side(3)?, side(4)?]))
+    let axes: Vec<_> = axes.into_iter().map(side).collect::<Option<_>>()?;
+    Some((title, axes.try_into().ok()?))
 }
 
 /// [`ProfileViewStyleSettings`] from a style's settings: `get` a key's
@@ -617,7 +621,7 @@ pub(super) fn view_settings_from(get: &dyn Fn(u32) -> Option<KeyValue>, referenc
     };
     let lines = |k: [u32; 3]| Some(ProfileViewGridLines { omit_in_padding: flag(k[0])?, clip_to_highest_profile: flag(k[1])?, clip: flag(k[2])? });
     let sides = |k: [u32; 4]| -> Option<[f64; 4]> { Some([double(k[0])?, double(k[1])?, double(k[2])?, double(k[3])?]) };
-    let (title, [left, right, top, bottom]) = graph_texts(get, reference, false)?;
+    let (title, [left, right, top, bottom]) = graph_texts(get, reference, false, [1, 2, 3, 4])?;
     Some(ProfileViewStyleSettings {
         vertical_exaggeration: double(EXAGGERATION)?,
         right_to_left: flag(RIGHT_TO_LEFT)?,
@@ -634,7 +638,14 @@ pub(super) fn view_settings_from(get: &dyn Fn(u32) -> Option<KeyValue>, referenc
 /// left one, the right one, the top one and the bottom one.
 pub(super) fn view_texts(data: &[u8], start: usize, end: usize, refs: &[u64], section: bool) -> Option<(ProfileViewTitle, [ProfileViewAxisStyle; 4])> {
     let layout = layout(data, start, end)?;
-    with_settings(&layout, refs, |get, reference| graph_texts(get, reference, section))
+    with_settings(&layout, refs, |get, reference| graph_texts(get, reference, section, [1, 2, 3, 4]))
+}
+
+/// The axis at volume 0 of a mass haul view style.
+pub(super) fn middle_axis(data: &[u8], start: usize, end: usize, refs: &[u64]) -> Option<ProfileViewAxisStyle> {
+    let layout = layout(data, start, end)?;
+    let (_, [axis]) = with_settings(&layout, refs, |get, reference| graph_texts(get, reference, false, [view_key::MIDDLE]))?;
+    Some(axis)
 }
 
 /// Reads `layout`'s settings by their key, the references among `refs`.
