@@ -27,7 +27,6 @@ mod proxy_dxf_filer;
 mod reader;
 mod spline_flags;
 mod writer;
-mod xref_layer_links;
 
 pub use dxf_code::DxfCode;
 pub use group_code_value::GroupCodeValueType;
